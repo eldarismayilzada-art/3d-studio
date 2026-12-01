@@ -5,14 +5,15 @@
 // fetched from the VBO according to the VAO recipe for that attribute.
 
 in vec3 vPosition;
-uniform mat4 M;
+uniform mat4 M; // define the model matrix
+uniform mat4 P; //define the projection matrix
+uniform mat4 V; // define a view matrix
 
 // The shader variable gl_Position is a built-in, implicit output
 // value. Is must receive the position in clip coordinates. This
 // example contains no user-defined output variables
 
-void
-main()
+void main()
 {
-    gl_Position =  M*vec4(vPosition, 1);
+    gl_Position = P*V *M*vec4(vPosition, 1);
 }

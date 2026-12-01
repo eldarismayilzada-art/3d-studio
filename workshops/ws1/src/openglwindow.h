@@ -60,12 +60,13 @@ protected:
     //Allows geometryrender class to provide its own implementation
 
     virtual void onKey(int key) {}
+    int m_windowWidth = 0;
+    int m_windowHeight = 0;
 private:
     // Store the window pointer and size
  
     static void keyCallback(GLFWwindow*window , int key , int scancode,int action,int mods);
     GLFWwindow* m_window = nullptr;
-    int m_windowWidth = 0;
-    int m_windowHeight = 0;
+    
     static void framebufferSizeCallback(GLFWwindow* w, int width, int height);
 };

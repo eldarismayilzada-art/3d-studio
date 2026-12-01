@@ -55,11 +55,21 @@ void GeometryRender::initialize()
     // Since the data is copied to the;
     // Compile and link the shaders. Will throw an exception for failure.
     m_shader->compileShaders();
+    glm::vec3 cameraPos(0.0f, 0.0f, 2.0f);
+    glm::vec3 cameraTarget(0.0f, 0.0f, 0.0f);
+    glm::vec3 cameraUp(0.0f, 1.0f, 0.0f); 
 
+m_viewMatrix = glm::lookAt(cameraPos, cameraTarget, cameraUp);
     // Load the vertex data
     loadGeometry();
     m_modelMat =Transform::translate(0.1f, 0.0f, 0.0f) * m_modelMat;
+    m_viewMatrix=glm::lookAt(cameraPos, cameraTarget, cameraUp);
+    m_projectionMatrix = glm::perspective(glm::radians(45.0f), static_cast<float>(m_windowWidth) / static_cast<float>(m_windowHeight), 0.1f, 100.0f);
     m_shader->setUniform("M", m_modelMat, GL_FALSE);
+    m_shader->setUniform("V", m_viewMatrix, GL_FALSE);
+    m_shader->setUniform("P", m_projectionMatrix, GL_FALSE);
+    glBindVertexArray(m_vao);
+
 }
 
 void GeometryRender::loadGeometry()
@@ -178,6 +188,21 @@ void GeometryRender::onKey(int key)
             std::cerr<<"Error loading OBJ file: "<<e.what()<<std::endl;
             return;
         }
+    }
+    //Here I have added the onKey method to handle key presses and update the view matrix accordingly.
+    else if(key==GLFW_KEY_A){
+        m_viewMatrix = Transform::translate(-0.1f, 0.0f, 0.0f) * m_viewMatrix;
+
+    } else if(key==GLFW_KEY_D){
+        m_viewMatrix = Transform::translate(0.1f, 0.0f, 0.0f) * m_viewMatrix;
+    } else if(key==GLFW_KEY_W){
+        m_viewMatrix = Transform::translate(0.0f, 0.1f, 0.0f) * m_viewMatrix;
+    } else if(key==GLFW_KEY_S){
+        m_viewMatrix = Transform::translate(0.0f, -0.1f, 0.0f) * m_viewMatrix;
+    } else if(key==GLFW_KEY_Q){
+        m_viewMatrix = Transform::translate(0.0f, 0.0f  , -0.1f) * m_viewMatrix;
+    } else if(key==GLFW_KEY_E){
+        m_viewMatrix = Transform::translate(0.0f, 0.0f, 0.1f) * m_viewMatrix;
     } else {
         return;
     }
@@ -198,7 +223,9 @@ void GeometryRender::display()
 
     // Select shader program and plumbing (VAO) to use.
     m_shader->use();
+
     m_shader->setUniform("M", m_modelMat, GL_FALSE);
+    m_shader->setUniform("V", m_viewMatrix, GL_FALSE);
     glBindVertexArray(m_vao);
 
     // Draw primitives as triangles (GL_TRIANGLES). Read

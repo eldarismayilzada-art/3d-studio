@@ -30,6 +30,8 @@ private:
     std::unique_ptr<ShaderProgram> m_shader;
     std::filesystem::path m_shaderDir; 
     glm::mat4 m_modelMat = glm::mat4(1.0f);
+    glm::mat4 m_viewMatrix = glm::mat4(1.0f);
+    glm::mat4 m_projectionMatrix = glm::mat4(1.0f);
     void loadObj(const std::string& filename);
     // OpenGL buffers
     // handles to 

@@ -9,6 +9,8 @@
 
     #include <iostream>
     #include "openglwindow.h"
+    #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
     // Initialize OpenGL context and viewport.
     OpenGLWindow::OpenGLWindow(const GlfwContext &x, std::string title, int width,
@@ -75,11 +77,7 @@
             << "\": glad is already loaded, continuing." << std::endl;
         }
 
-
-        // Set initial viewport rectangle
-        // Must be re-called on window resize
-        glViewport(0,0, width, height);
-
+      
         glfwSetWindowUserPointer(m_window, this);
     glfwSetFramebufferSizeCallback(m_window, framebufferSizeCallback);
     }
