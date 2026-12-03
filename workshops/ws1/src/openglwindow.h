@@ -58,15 +58,25 @@ protected:
     bool m_verbose = false;
     std::string m_title;
     //Allows geometryrender class to provide its own implementation
-
+    GLFWwindow* m_window = nullptr;
+    virtual void onMouseMove(double dx, double dy) {}
     virtual void onKey(int key) {}
+    virtual void DrawGui() {}
     int m_windowWidth = 0;
     int m_windowHeight = 0;
 private:
     // Store the window pointer and size
  
     static void keyCallback(GLFWwindow*window , int key , int scancode,int action,int mods);
-    GLFWwindow* m_window = nullptr;
     
     static void framebufferSizeCallback(GLFWwindow* w, int width, int height);
+    static void mouseCallback(
+    GLFWwindow* window,
+    double xpos,
+    double ypos
+);
+
+double m_lastX = 0.0;
+double m_lastY = 0.0;
+bool m_firstMouse = true;
 };

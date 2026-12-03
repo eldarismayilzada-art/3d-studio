@@ -6,7 +6,9 @@
     *
     * Adapted from code by Stefan Johansson, stefanj@cs.umu.se
     */
-
+#include "imgui.h"
+#include "imgui_impl_glfw.h"
+#include "imgui_impl_opengl3.h"
     #include <iostream>
     #include "openglwindow.h"
     #include <glm/glm.hpp>
@@ -46,7 +48,7 @@
         }
         // Store a pointer to the OpenGLWindow object in the glfwWindow
         glfwSetWindowUserPointer(m_window, this);
-        
+        glfwSetCursorPosCallback(m_window, mouseCallback);
         if (m_verbose)
         std::cout << "done." << std::endl;
 
@@ -80,9 +82,24 @@
       
         glfwSetWindowUserPointer(m_window, this);
     glfwSetFramebufferSizeCallback(m_window, framebufferSizeCallback);
+    IMGUI_CHECKVERSION();
+
+ImGui::CreateContext();
+
+ImGuiIO& io = ImGui::GetIO();
+
+//io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+
+ImGui::StyleColorsDark();
+
+ImGui_ImplGlfw_InitForOpenGL(m_window, true);
+
+ImGui_ImplOpenGL3_Init(nullptr);
+    
     }
     void OpenGLWindow::framebufferSizeCallback(GLFWwindow* w, int width, int height)
     {
+
     // Recover our object from the raw GLFW pointer
     auto* self = static_cast<OpenGLWindow*>(glfwGetWindowUserPointer(w));
     if (!self)
@@ -100,11 +117,50 @@
     }
    
     
+    void OpenGLWindow::mouseCallback(
+    GLFWwindow* window,
+    double xpos,
+    double ypos)
+{
+    auto* self = static_cast<OpenGLWindow*>(
+        glfwGetWindowUserPointer(window)
+    );
 
+    if (!self)
+        return;
+
+    if (self->m_firstMouse) {
+        self->m_lastX = xpos;
+        self->m_lastY = ypos;
+        self->m_firstMouse = false;
+        if (ImGui::GetIO().WantCaptureMouse)
+    return;
+        return;
+    }
+
+    double dx = xpos - self->m_lastX;
+    double dy = ypos - self->m_lastY;
+
+    self->m_lastX = xpos;
+    self->m_lastY = ypos;
+
+    if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT)
+        == GLFW_PRESS) {
+
+        self->onMouseMove(dx, dy);
+    }
+}
 
     // Close the window if opened and shut down GLFW
     OpenGLWindow::~OpenGLWindow()
     {
+        if (ImGui::GetCurrentContext() != nullptr) {
+    makeCurrent();
+
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui_ImplGlfw_Shutdown();
+    ImGui::DestroyContext();
+}
         if (m_verbose)
         std::cout << "Window \"" << m_title << "\": Closing GLFW window...";
         if (m_window) {
@@ -150,40 +206,65 @@
     }
 
     // Render the scene 
-    void OpenGLWindow::displayNow()
-    {
-        if (glfwGetCurrentContext() == nullptr)
-            return;
-
-        display();
-    }
+   void OpenGLWindow::displayNow()
+{
+    glfwPostEmptyEvent();
+}
 
     // Start the event loop
     void OpenGLWindow::start()
+{
+    while (!glfwWindowShouldClose(m_window))
     {
-        // Loop until the user closes the window
-        while (!glfwWindowShouldClose(m_window)) {
-            makeCurrent();           // matters only with several windows
-            display();               // virtual: calls GeometryRender::display()
-            glfwSwapBuffers(m_window);
+        glfwPollEvents();
 
-            // Sleep until an event arrives
-            glfwWaitEvents();
-        }
-    }
+        makeCurrent();
 
-    void OpenGLWindow::keyCallback(GLFWwindow*window , int key , int scancode,int action,int mods){
-      void* pointer = glfwGetWindowUserPointer(window);
-      //We convert the pointer to an OpenGLWindow pointer and call the onKey method
-        OpenGLWindow* self = static_cast<OpenGLWindow*>(pointer);
-        if (action == GLFW_PRESS && self != nullptr) {
-            void *pointer = glfwGetWindowUserPointer(window);
-            OpenGLWindow* self = static_cast<OpenGLWindow*>(pointer);
-        }
-        if(action==GLFW_PRESS){
-            std::cout << "Key pressed: " << key << std::endl;
-        }
-        if(self != nullptr){
-            self->onKey(key);
-        }
+        // Start a new GUI frame
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplGlfw_NewFrame();
+        ImGui::NewFrame();
+
+        // Create the GUI
+        DrawGui();
+
+        // Render the 3D object
+        display();
+
+        // Render the GUI
+        ImGui::Render();
+
+        ImGui_ImplOpenGL3_RenderDrawData(
+            ImGui::GetDrawData()
+        );
+
+        glfwSwapBuffers(m_window);
     }
+}
+
+    void OpenGLWindow::keyCallback(
+    GLFWwindow* window,
+    int key,
+    int scancode,
+    int action,
+    int mods)
+{
+    auto* self = static_cast<OpenGLWindow*>(
+        glfwGetWindowUserPointer(window)
+    );
+
+    if (!self)
+        return;
+
+    if (ImGui::GetCurrentContext() &&
+        ImGui::GetIO().WantCaptureKeyboard)
+        return;
+
+    if (action == GLFW_PRESS ||
+        action == GLFW_REPEAT)
+    {
+        if (ImGui::GetIO().WantCaptureKeyboard)
+    return;
+        self->onKey(key);
+    }
+}

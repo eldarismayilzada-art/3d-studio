@@ -20,13 +20,22 @@ GLAD_SRC   = $(GLAD_DIR)/src/glad.c
 CHECK_SRCS = $(wildcard tools/glcheckpoint/*.cpp)
 WS1_SRCS   = $(wildcard ws1/src/*.cpp)
 WS1_SHADER_DIR = ws1/shaders/
+IMGUI_DIR = third_party/imgui
 
+IMGUI_SRC = $(wildcard $(IMGUI_DIR)/*.cpp \
+    $(IMGUI_DIR)/backends/imgui_impl_glfw.cpp \
+    $(IMGUI_DIR)/backends/imgui_impl_opengl3.cpp)
+
+IMGUI_FILE_DIALOG_DIR = third_party/imguifiledialog
+
+IMGUI_FILE_DIALOG_SRC = $(wildcard $(IMGUI_FILE_DIALOG_DIR)/*.cpp)
+
+CPPS = $(WS1_SRCS) $(IMGUI_SRC) $(IMGUI_FILE_DIALOG_SRC)
 # ---- Objects and dependency files -----------------------------------------
 # build/<path of source>.o, so the source tree stays clean
 GLAD_OBJ   = $(GLAD_SRC:%.c=$(BUILD_DIR)/%.o)
 CHECK_OBJS = $(CHECK_SRCS:%.cpp=$(BUILD_DIR)/%.o) $(GLAD_OBJ)
-WS1_OBJS   = $(WS1_SRCS:%.cpp=$(BUILD_DIR)/%.o) $(GLAD_OBJ)
-
+WS1_OBJS = $(CPPS:%.cpp=$(BUILD_DIR)/%.o) $(GLAD_OBJ)
 # gcc writes the header dependencies of each source into a .d file (-MMD)
 DEPS = $(sort $(CHECK_OBJS:%.o=%.d) $(WS1_OBJS:%.o=%.d))
 
@@ -36,8 +45,10 @@ CC  = gcc
 
 DBFLAGS = -O0 -g3 -ggdb3 -fno-inline -Wfatal-errors
 #DBFLAGS = -O2
-IFLAGS  = -I$(GLAD_DIR)/include
-
+IFLAGS = -I$(GLAD_DIR)/include \
+    -I$(IMGUI_DIR) \
+    -I$(IMGUI_DIR)/backends \
+    -I$(IMGUI_FILE_DIALOG_DIR)
 ifeq ($(OS), Windows_NT)
 # -DWINDOWS_BUILD needed to deal with Windows use of \ instead of / in paths
 DEFS      = -DWINDOWS_BUILD

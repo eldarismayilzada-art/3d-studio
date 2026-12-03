@@ -11,6 +11,10 @@
 #include "tiny_obj_loader.h"
 #include "transformations.h"
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <cmath>
+#include "imgui.h"
+#include "ImGuiFileDialog.h"
 #include <glm/gtc/type_ptr.hpp>
 
 
@@ -33,13 +37,119 @@ GeometryRender::~GeometryRender()
 }
 
 // Initialize OpenGL
+
+void GeometryRender::DrawGui()
+{
+    ImGui::Begin("3D Studio");
+    if (ImGui::CollapsingHeader("OBJ File"))
+{
+    ImGui::Text("OBJ file: %s", m_objFileName.c_str());
+
+    if (ImGui::Button("Open File"))
+    {
+        ImGuiFileDialog::Instance()->OpenDialog(
+            "ChooseFileDlgKey",
+            "Choose OBJ File",
+            ".obj"
+        );
+    }
+
+    if (!m_objError.empty())
+        ImGui::TextWrapped("%s", m_objError.c_str());
+}
+
+if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgKey"))
+{
+    if (ImGuiFileDialog::Instance()->IsOk())
+    {
+        std::string path =
+            ImGuiFileDialog::Instance()->GetFilePathName();
+
+        try
+        {
+            loadObj(path);
+
+            m_objFileName =
+                std::filesystem::path(path).filename().string();
+
+            m_objError.clear();
+        }
+        catch (const std::exception& e)
+        {
+            m_objError = e.what();
+        }
+    }
+
+    ImGuiFileDialog::Instance()->Close();
+}
+
+    if (ImGui::CollapsingHeader("Projection"))
+    {
+        const char* items[] = {
+            "Perspective",
+            "Parallel"
+        };
+
+      ImGui::Combo(
+    "Projection type",
+    &m_projectionType,
+    items,
+    IM_ARRAYSIZE(items)
+);
+
+        if (m_projectionType == 0)
+        {
+            ImGui::SliderFloat(
+                "Field of view",
+                &m_fov,
+                20.0f,
+                160.0f
+            );
+        }
+        else
+        {
+            ImGui::SliderFloat(
+                "Top",
+                &m_top,
+                1.0f,
+                100.0f
+            );
+
+            ImGui::SliderFloat(
+                "Oblique scale",
+                &m_obliqueScale,
+                0.0f,
+                1.0f
+            );
+
+            ImGui::SliderAngle(
+                "Oblique angle",
+                &m_obliqueAngleRad,
+                15.0f,
+                75.0f
+            );
+        }
+
+        ImGui::SliderFloat(
+            "Far",
+            &m_farPlane,
+            1.0f,
+            1000.0f
+        );
+    }
+
+    ImGui::End();
+}
 void GeometryRender::initialize()
 {
     makeCurrent();
-    
-    // Enable depth test. Needed for 3D data only.
+   
     glEnable(GL_DEPTH_TEST);
-
+    m_viewMatrix = glm::lookAt(
+    m_cameraPos,
+    m_cameraTarget,
+    m_cameraUp
+);
     // Create a new ShaderProgram and store it in the shader member.
     // Destroys any old ShaderProgram object.
     m_shader.reset(new ShaderProgram(*this, m_shaderDir, "vshader.glsl", "fshader.glsl",
@@ -55,21 +165,140 @@ void GeometryRender::initialize()
     // Since the data is copied to the;
     // Compile and link the shaders. Will throw an exception for failure.
     m_shader->compileShaders();
-    glm::vec3 cameraPos(0.0f, 0.0f, 2.0f);
-    glm::vec3 cameraTarget(0.0f, 0.0f, 0.0f);
-    glm::vec3 cameraUp(0.0f, 1.0f, 0.0f); 
+   m_cameraPos = glm::vec3(0.0f, 0.0f, 2.0f);
+m_cameraTarget = glm::vec3(0.0f, 0.0f, 0.0f);
+m_cameraUp = glm::vec3(0.0f, 1.0f, 0.0f);
 
-m_viewMatrix = glm::lookAt(cameraPos, cameraTarget, cameraUp);
+m_viewMatrix = glm::lookAt(
+    m_cameraPos,
+    m_cameraTarget,
+    m_cameraUp
+);
     // Load the vertex data
     loadGeometry();
     m_modelMat =Transform::translate(0.1f, 0.0f, 0.0f) * m_modelMat;
-    m_viewMatrix=glm::lookAt(cameraPos, cameraTarget, cameraUp);
-    m_projectionMatrix = glm::perspective(glm::radians(45.0f), static_cast<float>(m_windowWidth) / static_cast<float>(m_windowHeight), 0.1f, 100.0f);
+    m_viewMatrix=glm::lookAt(m_cameraPos, m_cameraTarget, m_cameraUp);
+    updateProjection();
     m_shader->setUniform("M", m_modelMat, GL_FALSE);
     m_shader->setUniform("V", m_viewMatrix, GL_FALSE);
     m_shader->setUniform("P", m_projectionMatrix, GL_FALSE);
     glBindVertexArray(m_vao);
 
+}
+
+void GeometryRender::updateProjection()
+{
+    int width, height;
+
+    glfwGetFramebufferSize(
+        glfwGetCurrentContext(), &width, &height
+    );
+
+    if (width <= 0 || height <= 0)
+        return;
+
+    glViewport(0, 0, width, height);
+
+    float aspect = static_cast<float>(width) / height;
+
+    if (m_projectionType == 0)
+    {
+        // Perspective projection
+        m_projectionMatrix = glm::perspective(
+            glm::radians(m_fov),
+            aspect,
+            m_nearPlane,
+            m_farPlane
+        );
+    }
+    else
+    {
+        // Parallel projection
+        float right = m_top * aspect;
+
+        glm::mat4 ortho = glm::ortho(
+            -right, right,
+            -m_top, m_top,
+            m_nearPlane, m_farPlane
+        );
+
+        // Shearing matrix
+        glm::mat4 H(1.0f);
+
+        H[2][0] = m_obliqueScale * std::cos(m_obliqueAngleRad);
+        H[2][1] = m_obliqueScale * std::sin(m_obliqueAngleRad);
+
+        m_projectionMatrix = ortho * H;
+    }
+}
+
+void GeometryRender::onMouseMove(double dx, double dy)
+{
+   
+
+    float sensitivity = 0.2f;
+
+    float yaw = glm::radians(
+        -static_cast<float>(dx) * sensitivity
+    );
+
+    float pitch = glm::radians(
+        -static_cast<float>(dy) * sensitivity
+    );
+
+    glm::vec3 direction = m_cameraTarget - m_cameraPos;
+    glm::vec3 forward = glm::normalize(direction);
+
+    glm::vec3 right = glm::normalize(
+        glm::cross(forward, m_cameraUp)
+    );
+
+    glm::vec3 up = glm::normalize(
+        glm::cross(right, forward)
+    );
+
+    // Rotate around the camera's Y-axis
+    glm::mat4 yawRotation = glm::rotate(
+        glm::mat4(1.0f), yaw, up
+    );
+
+    direction = glm::vec3(
+        yawRotation * glm::vec4(direction, 0.0f)
+    );
+
+    // Calculate the new X-axis after yaw
+    right = glm::normalize(
+        glm::cross(glm::normalize(direction), up)
+    );
+
+    // Rotate around the camera's X-axis
+    glm::mat4 pitchRotation = glm::rotate(
+        glm::mat4(1.0f), pitch, right
+    );
+
+    direction = glm::vec3(
+        pitchRotation * glm::vec4(direction, 0.0f)
+    );
+
+    // Rotate the camera's up direction as well
+    m_cameraUp = glm::normalize(glm::vec3(
+        pitchRotation * glm::vec4(up, 0.0f)
+    ));
+
+    // Calculate the new look-at-point
+    m_cameraTarget = m_cameraPos + direction;
+
+    // Recalculate the view matrix
+    m_viewMatrix = glm::lookAt(
+        m_cameraPos,
+        m_cameraTarget,
+        m_cameraUp
+    );
+
+    displayNow();
+    std::cout << "Camera distance: "
+          << glm::length(m_cameraTarget - m_cameraPos)
+          << std::endl;
 }
 
 void GeometryRender::loadGeometry()
@@ -151,9 +380,44 @@ void GeometryRender::loadGeometry()
     // elements in m_iBuffer is specified when calling glDrawElements().
     glVertexArrayElementBuffer(m_vao, m_iBuffer);
 }
+void GeometryRender::translateCamera(float x, float y, float z)
+{
+    glm::vec3 forward = glm::normalize(
+        m_cameraTarget - m_cameraPos
+    );
+
+    glm::vec3 right = glm::normalize(
+        glm::cross(forward, m_cameraUp)
+    );
+
+    glm::vec3 up = glm::normalize(
+        glm::cross(right, forward)
+    );
+
+    glm::vec3 movement =
+        x * right + y * up + z * forward;
+
+    m_cameraPos += movement;
+    m_cameraTarget += movement;
+
+    m_viewMatrix = glm::lookAt(
+        m_cameraPos,
+        m_cameraTarget,
+        m_cameraUp
+    );
+    std::cout << "Camera distance: "
+          << glm::length(m_cameraTarget - m_cameraPos)
+          << std::endl;
+}
 //Here I have added the onKey method to handle key presses and update the model matrix accordingly.
 void GeometryRender::onKey(int key)
 {
+    
+   
+   
+
+
+
     if (key == GLFW_KEY_J) {
         m_modelMat =
             Transform::translate(-0.1f, 0.0f, 0.0f) * m_modelMat;
@@ -190,20 +454,39 @@ void GeometryRender::onKey(int key)
         }
     }
     //Here I have added the onKey method to handle key presses and update the view matrix accordingly.
-    else if(key==GLFW_KEY_A){
-        m_viewMatrix = Transform::translate(-0.1f, 0.0f, 0.0f) * m_viewMatrix;
-
-    } else if(key==GLFW_KEY_D){
-        m_viewMatrix = Transform::translate(0.1f, 0.0f, 0.0f) * m_viewMatrix;
-    } else if(key==GLFW_KEY_W){
-        m_viewMatrix = Transform::translate(0.0f, 0.1f, 0.0f) * m_viewMatrix;
-    } else if(key==GLFW_KEY_S){
-        m_viewMatrix = Transform::translate(0.0f, -0.1f, 0.0f) * m_viewMatrix;
-    } else if(key==GLFW_KEY_Q){
-        m_viewMatrix = Transform::translate(0.0f, 0.0f  , -0.1f) * m_viewMatrix;
-    } else if(key==GLFW_KEY_E){
-        m_viewMatrix = Transform::translate(0.0f, 0.0f, 0.1f) * m_viewMatrix;
-    } else {
+    else if (key == GLFW_KEY_A) {
+    translateCamera(-0.1f, 0.0f, 0.0f);
+}
+else if (key == GLFW_KEY_D) {
+    translateCamera(0.1f, 0.0f, 0.0f);
+}
+else if (key == GLFW_KEY_W) {
+    translateCamera(0.0f, 0.0f, 0.1f);
+}
+else if (key == GLFW_KEY_S) {
+    translateCamera(0.0f, 0.0f, -0.1f);
+}
+else if (key == GLFW_KEY_E) {
+    translateCamera(0.0f, 0.1f, 0.0f);
+}
+else if (key == GLFW_KEY_Q) {
+    translateCamera(0.0f, -0.1f, 0.0f);
+}
+    else if (key == GLFW_KEY_1) {
+    m_projectionType = 0;
+}
+else if (key == GLFW_KEY_2) {
+    m_projectionType = 1;
+    m_obliqueScale = 0.0f;
+}
+else if (key == GLFW_KEY_3) {
+    m_projectionType = 1;
+    m_obliqueScale = 0.5f;
+}
+else if (key == GLFW_KEY_4) {
+    m_projectionType = 1;
+    m_obliqueScale = 1.0f;
+}else {
         return;
     }
 
@@ -218,15 +501,19 @@ void GeometryRender::display()
 
     // Make the correct context current.
     makeCurrent();
+    updateProjection();
     // Fill color and depth buffers with the "clear" values.
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     // Select shader program and plumbing (VAO) to use.
     m_shader->use();
 
-    m_shader->setUniform("M", m_modelMat, GL_FALSE);
-    m_shader->setUniform("V", m_viewMatrix, GL_FALSE);
-    glBindVertexArray(m_vao);
+
+m_shader->setUniform("M", m_modelMat, GL_FALSE);
+m_shader->setUniform("V", m_viewMatrix, GL_FALSE);
+m_shader->setUniform("P", m_projectionMatrix, GL_FALSE);
+
+glBindVertexArray(m_vao);
 
     // Draw primitives as triangles (GL_TRIANGLES). Read
     // indices.size() indices in total, i.e., indices.size()/3
